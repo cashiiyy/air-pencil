@@ -1,5 +1,6 @@
 import cv2
 import mediapipe as mp
+import numpy as np
 
 # ─────────────────────────────────────────────
 # MediaPipe Hand Landmarker
@@ -9,6 +10,7 @@ BaseOptions = mp.tasks.BaseOptions
 HandLandmarker = mp.tasks.vision.HandLandmarker
 HandLandmarkerOptions = mp.tasks.vision.HandLandmarkerOptions
 VisionRunningMode = mp.tasks.vision.RunningMode
+
 
 MODEL_PATH = "hand_landmarker.task"
 
@@ -31,80 +33,117 @@ cap = cv2.VideoCapture(0)
 if not cap.isOpened():
     raise RuntimeError("Could not open camera")
 
+success, frame = cap.read()
+
+if not success:
+    cap.release()
+    raise RuntimeError("Could not read from camera")
+
+canvas = np.zeros_like(frame)
+
+prev_x, prev_y = 0, 0
 timestamp_ms = 0
+
+print("Starting...")
 
 
 # ─────────────────────────────────────────────
-# Start Hand Landmarker
+# Hand Landmarker
 # ─────────────────────────────────────────────
 
 with HandLandmarker.create_from_options(options) as landmarker:
-
     while True:
-
         success, frame = cap.read()
 
         if not success:
             break
 
-        # Mirror the camera
+        # Mirror camera
         frame = cv2.flip(frame, 1)
 
         h, w, _ = frame.shape
 
-        # OpenCV uses BGR.
-        # MediaPipe expects RGB.
+        # OpenCV gives BGR.
+        # MediaPipe expects an RGB image.
         rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
 
-        mp_image = mp.Image(
-            image_format=mp.ImageFormat.SRGB,
-            data=rgb
-        )
+        mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
 
-        # VIDEO mode needs a timestamp for every frame.
-        timestamp_ms += 1
+        # VIDEO mode requires a timestamp for every frame
+        timestamp_ms += 10
 
-        result = landmarker.detect_for_video(
-            mp_image,
-            timestamp_ms
-        )
-
+        result = landmarker.detect_for_video(mp_image, timestamp_ms)
 
         # ─────────────────────────────────────
-        # Find the index fingertip
+        # Hand detected
         # ─────────────────────────────────────
 
         if result.hand_landmarks:
+            hand_landmarks = result.hand_landmarks[0]
 
-            hand = result.hand_landmarks[0] #first hand detected
+            # MediaPipe landmark 8 = index fingertip
+            # MediaPipe landmark 6 = index finger PIP
+            tip = hand_landmarks[8]
+            tip2 = hand_landmarks[12]
+            tip3 = hand_landmarks[16]
+            tip4 = hand_landmarks[20]
+            pip = hand_landmarks[6]
 
-            # Landmark 8 = index fingertip
-            tip = hand[20] # 8=index finger tip
-
-            # MediaPipe gives normalized coordinates
-            # between 0.0 and 1.0.
             x = int(tip.x * w)
             y = int(tip.y * h)
 
-            # Draw a dot on the fingertip
-            cv2.circle(
-                frame,
-                (x, y),
-                10,
-                (0, 255, 0),
-                -1
-            )
+            # Index finger pointing upward
+            finger_up = tip.y < pip.y
 
+            if finger_up:
+                # Green fingertip = drawing
+                cv2.circle(frame, (x, y), 10, (0, 255, 255), -1)
+
+                # Initialize drawing position
+                if prev_x == 0 and prev_y == 0:
+                    prev_x, prev_y = x, y
+
+                # Draw onto persistent canvas
+                cv2.line(canvas, (prev_x, prev_y), (x, y), (128, 128, 0), 6)
+
+                prev_x, prev_y = x, y
+
+            else:
+                # Red fingertip = not drawing
+                cv2.circle(frame, (x, y), 10, (0, 0, 255), -1)
+
+                # Reset previous point
+                prev_x, prev_y = 0, 0
+
+        else:
+            # No hand → stop drawing
+            prev_x, prev_y = 0, 0
 
         # ─────────────────────────────────────
         # Display
         # ─────────────────────────────────────
 
-        cv2.imshow("Air Pencil", frame)
+        combined = cv2.add(frame, canvas)
 
-        if cv2.waitKey(1) & 0xFF == ord("q"):
+        cv2.imshow("Air Pencil", combined)
+
+        # ─────────────────────────────────────
+        # Keyboard controls
+        # ─────────────────────────────────────
+
+        key = cv2.waitKey(1) & 0xFF
+
+        # Q → quit
+        if key == ord("q"):
             break
 
+        # C → clear canvas
+        if key == ord("c"):
+            canvas = np.zeros_like(frame)
 
+
+# ─────────────────────────────────────────────
+# Cleanup
+# ─────────────────────────────────────────────
 cap.release()
 cv2.destroyAllWindows()
