@@ -46,21 +46,23 @@ timestamp_ms = 0
 
 print("Starting...")
 
-
 # ─────────────────────────────────────────────
 # Hand Landmarker
 # ─────────────────────────────────────────────
 
 with HandLandmarker.create_from_options(options) as landmarker:
     while True:
-        success, frame = cap.read()
 
+        success, frame = cap.read()
+        
         if not success:
             break
 
         # Mirror camera
         frame = cv2.flip(frame, 1)
 
+        
+           # Display the video feed
         h, w, _ = frame.shape
 
         # OpenCV gives BGR.
@@ -70,7 +72,7 @@ with HandLandmarker.create_from_options(options) as landmarker:
         mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
 
         # VIDEO mode requires a timestamp for every frame
-        timestamp_ms += 10
+        timestamp_ms += 1
 
         result = landmarker.detect_for_video(mp_image, timestamp_ms)
 
@@ -83,31 +85,47 @@ with HandLandmarker.create_from_options(options) as landmarker:
 
             # MediaPipe landmark 8 = index fingertip
             # MediaPipe landmark 6 = index finger PIP
-            tip = hand_landmarks[8]
-            tip2 = hand_landmarks[12]
-            tip3 = hand_landmarks[16]
-            tip4 = hand_landmarks[20]
-            pip = hand_landmarks[6]
+            index = hand_landmarks[8]
+            index_pip = hand_landmarks[6]
 
-            x = int(tip.x * w)
-            y = int(tip.y * h)
+            mid = hand_landmarks[12]
+            mid_pip = hand_landmarks[10]
+
+            ring = hand_landmarks[16]
+            ring_pip = hand_landmarks[14]
+
+            lil = hand_landmarks[20]
+            lil_pip = hand_landmarks[18]
+            
+
+            x = int(index.x * w)
+            y = int(index.y * h)
 
             # Index finger pointing upward
-            finger_up = tip.y < pip.y
+            finger_up = index.y < index_pip.y
 
-            if finger_up:
+            open_hand = index.y < index_pip.y and mid.y < mid_pip.y and ring.y < ring_pip.y and lil.y < lil_pip.y
+
+            if open_hand:
+                #eraser with open hand
+                        cv2.circle(frame, (x, y), 10, (255, 0, 0), 0)
+        
+                        if prev_x == 0 and prev_y == 0:
+                            prev_x, prev_y = x, y
+                        cv2.line(canvas, (prev_x, prev_y), (x, y), (0, 0, 0), 20)
+                        prev_x, prev_y = x, y
+            elif finger_up:
                 # Green fingertip = drawing
-                cv2.circle(frame, (x, y), 10, (0, 255, 255), -1)
+                        cv2.circle(frame, (x, y), 10, (0, 255, 255), -1)
 
-                # Initialize drawing position
-                if prev_x == 0 and prev_y == 0:
-                    prev_x, prev_y = x, y
+                        # Initialize drawing position
+                        if prev_x == 0 and prev_y == 0:
+                            prev_x, prev_y = x, y
 
-                # Draw onto persistent canvas
-                cv2.line(canvas, (prev_x, prev_y), (x, y), (128, 128, 0), 6)
+                        # Draw onto persistent canvas
+                        cv2.line(canvas, (prev_x, prev_y), (x, y), (128, 128, 0), 6)
 
-                prev_x, prev_y = x, y
-
+                        prev_x, prev_y = x, y
             else:
                 # Red fingertip = not drawing
                 cv2.circle(frame, (x, y), 10, (0, 0, 255), -1)
@@ -140,6 +158,9 @@ with HandLandmarker.create_from_options(options) as landmarker:
         # C → clear canvas
         if key == ord("c"):
             canvas = np.zeros_like(frame)
+
+        if key== ord("r"):
+            cv2.line(canvas, (prev_x, prev_y), (x, y), (0, 0, 255), 6)
 
 
 # ─────────────────────────────────────────────
