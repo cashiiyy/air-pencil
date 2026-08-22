@@ -23,7 +23,7 @@ MODEL_PATH = "hand_landmarker.task"
 options = HandLandmarkerOptions(
     base_options=BaseOptions(model_asset_path=MODEL_PATH),
     running_mode=VisionRunningMode.VIDEO,
-    num_hands=1,
+    num_hands=2,
     min_hand_detection_confidence=0.7,
     min_hand_presence_confidence=0.7,
     min_tracking_confidence=0.7,
@@ -132,6 +132,7 @@ with HandLandmarker.create_from_options(options) as landmarker:
 
             # MediaPipe landmarks
             thumb = hand_landmarks[4]
+            thumb_pip = hand_landmarks[3]
 
             index = hand_landmarks[8]
             index_pip = hand_landmarks[6]
@@ -179,7 +180,7 @@ with HandLandmarker.create_from_options(options) as landmarker:
             middle_up = mid.y < mid_pip.y
             ring_up = ring.y < ring_pip.y
             little_up = lil.y < lil_pip.y
-
+            thumb_up = thumb.y < thumb_pip.y  # Thumb tip above thumb MCP
             # Index finger only
             finger_up = (
                 index_up
@@ -194,6 +195,7 @@ with HandLandmarker.create_from_options(options) as landmarker:
                 and middle_up
                 and ring_up
                 and little_up
+                and thumb_up
             )
 
             # Two fingers up = right click
@@ -277,7 +279,7 @@ with HandLandmarker.create_from_options(options) as landmarker:
                 if open_hand:
 
                     # ─────────────────────────
-                    # Open hand → Eraser
+                    # Open hand → NO MOVEMENT
                     # ─────────────────────────
 
                     cv2.circle(
@@ -290,22 +292,10 @@ with HandLandmarker.create_from_options(options) as landmarker:
 
                     if prev_x == 0 and prev_y == 0:
                         prev_x, prev_y = x, y
-
-                    cv2.line(
-                        canvas,
-                        (prev_x, prev_y),
-                        (x, y),
-                        COLOR_BLACK,
-                        20
-                    )
-
                     prev_x, prev_y = x, y
-
                     pyautogui.moveTo(
-                        target_x,
-                        target_y
+                        x,y
                     )
-
                     is_Right_Clicked = False
 
                 elif scrollup:
@@ -333,7 +323,7 @@ with HandLandmarker.create_from_options(options) as landmarker:
                         current_time - last_scroll_time
                         > SCROLL_DELAY
                     ):
-                        pyautogui.scroll(3)
+                        pyautogui.scroll(40)
                         last_scroll_time = current_time
 
                     prev_x, prev_y = 0, 0
@@ -364,7 +354,7 @@ with HandLandmarker.create_from_options(options) as landmarker:
                         current_time - last_scroll_time
                         > SCROLL_DELAY
                     ):
-                        pyautogui.scroll(-3)
+                        pyautogui.scroll(-40)
                         last_scroll_time = current_time
 
                     prev_x, prev_y = 0, 0
